@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { getTodos, createTodo, updateTodo, deleteTodo } from '../api/todo';
+import { getTodos, createTodoWithAttachment, updateTodo, deleteTodo, updateTodoAttachment } from '../api/todo';
+// atau pisah impor sesuai preferensi
 
 function TodoPage() {
     const { token, user } = useAuth();
@@ -8,6 +9,7 @@ function TodoPage() {
     // State
     const [todos, setTodos] = useState([]);
     const [newTitle, setNewTitle] = useState('');
+    const [newFile, setNewFile] = useState(null);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -40,10 +42,14 @@ function TodoPage() {
         setError('');
 
         try {
-            await createTodo(token, { title: newTitle.trim() });
-            setNewTitle('');
+            await createTodoWithAttachment(token, {
+                title: newTitle.trim(),
+                attachment: newFile, // boleh null
+            });
 
-            // reload dari server supaya data sinkron
+            setNewTitle('');
+            setNewFile(null); // reset input file (optional: bisa juga reset manual dengan key di input)
+
             const data = await getTodos(token);
             setTodos(data);
         } catch (err) {
@@ -52,6 +58,21 @@ function TodoPage() {
             setSaving(false);
         }
     };
+    // change attachment
+    const handleChangeAttachment = async (todo, file) => {
+        if (!file) return;
+
+        setError('');
+        try {
+            await updateTodoAttachment(token, todo.id, file);
+            const data = await getTodos(token);
+            setTodos(data);
+        } catch (err) {
+            setError(err.message);
+        }
+    };
+
+
 
     // UPDATE: toggle completed
     const handleToggle = async (todo) => {
@@ -107,6 +128,21 @@ function TodoPage() {
                         />
                     </div>
 
+                    <div className="form-field">
+                        <label className="form-label" htmlFor="newFile">
+                            Lampiran (opsional)
+                        </label>
+                        <input
+                            id="newFile"
+                            type="file"
+                            className="input"
+                            onChange={(e) => {
+                                const file = e.target.files?.[0] || null;
+                                setNewFile(file);
+                            }}
+                        />
+                    </div>
+
                     <div className="btn-row">
                         <button
                             type="submit"
@@ -117,6 +153,7 @@ function TodoPage() {
                         </button>
                     </div>
                 </form>
+
 
                 {/* Tampilkan error global jika ada */}
                 {error && <div className="alert alert-error">{error}</div>}
@@ -152,9 +189,37 @@ function TodoPage() {
                                         <span className="todo-meta">
                                             ID: {todo.id} · Dibuat: {new Date(todo.created_at).toLocaleString()}
                                         </span>
+
+                                        {/* Info lampiran */}
+                                        {todo.attachment_path ? (
+                                            <span className="todo-meta">
+                                                Lampiran:&nbsp;
+                                                <a
+                                                    href={`http://127.0.0.1:8000/storage/${todo.attachment_path}`}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                >
+                                                    Download
+                                                </a>
+                                            </span>
+                                        ) : (
+                                            <span className="todo-meta">Lampiran: (tidak ada)</span>
+                                        )}
                                     </div>
 
                                     <div className="todo-actions">
+                                        {/* Input untuk ganti lampiran */}
+                                        <input
+                                            type="file"
+                                            onChange={(e) => {
+                                                const file = e.target.files?.[0];
+                                                if (file) {
+                                                    handleChangeAttachment(todo, file);
+                                                    e.target.value = ''; // reset input supaya bisa pilih file yang sama lagi kalau perlu
+                                                }
+                                            }}
+                                        />
+
                                         <button
                                             type="button"
                                             className="btn btn-ghost"
@@ -166,6 +231,7 @@ function TodoPage() {
                                 </li>
                             ))}
                         </ul>
+
                     )}
                 </div>
             </div>
